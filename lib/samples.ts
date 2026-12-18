@@ -1,7 +1,7 @@
 /**
  * Sample data for a fictional startup, Crumbcast. Used when live AI is off or unavailable, and
  * for the "Load example startup" and "Fill example answers" buttons. Every sample shown in the
- * UI is labelled as a sample.
+ * UI is labelled as a sample, and is only ever shown as being about Crumbcast.
  */
 import type { InvestorType, Stage, Topic } from "./investors";
 import type { FeedbackSet, QuestionSet } from "./schema";
@@ -27,6 +27,18 @@ export const SAMPLE_ANSWERS: Record<Topic, string> = {
   "use-of-funds":
     "Mostly hiring: a sales lead and a second engineer, plus some marketing. It should give us about 18 months of runway and get us to 150 sites.",
 };
+
+const normalise = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/**
+ * True only when all five answers are exactly Crumbcast's example answers. Pre-written feedback
+ * may be shown next to answers only in that case: never next to a founder's own text.
+ */
+export function isExampleAnswers(answers: Partial<Record<Topic, string>>): boolean {
+  return (Object.keys(SAMPLE_ANSWERS) as Topic[]).every(
+    (t) => typeof answers[t] === "string" && normalise(answers[t]) === normalise(SAMPLE_ANSWERS[t]),
+  );
+}
 
 export const SAMPLE_QUESTIONS: Record<InvestorType, QuestionSet> = {
   "angel-network": {

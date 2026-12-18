@@ -27,7 +27,10 @@ export function Spinner() {
   );
 }
 
-/** Every AI output carries this label: "Live · Claude Haiku", or the sample notice. */
+/**
+ * Every AI output carries this label: "Live · Claude Haiku", the sample notice, or, when no
+ * answer was fit to send to the AI, a note that only plain-code checks ran.
+ */
 export function AiLabel({ meta, className = "" }: { meta: AiMeta; className?: string }) {
   if (meta.mode === "live") {
     return (
@@ -36,6 +39,16 @@ export function AiLabel({ meta, className = "" }: { meta: AiMeta; className?: st
       >
         <span aria-hidden className="size-1.5 rounded-full bg-emerald-500" />
         Live · Claude Haiku
+      </span>
+    );
+  }
+  if (meta.mode === "checked") {
+    return (
+      <span
+        className={`inline-flex items-start gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-800 ring-1 ring-slate-300 ${className}`}
+      >
+        <span aria-hidden className="mt-1 size-1.5 shrink-0 rounded-full bg-slate-500" />
+        {meta.notice}
       </span>
     );
   }
@@ -50,12 +63,10 @@ export function AiLabel({ meta, className = "" }: { meta: AiMeta; className?: st
 }
 
 /** Compact per-item version of AiLabel, for cards inside a labelled AI output. */
-export function AiTag({ meta, sampleText }: { meta: AiMeta; sampleText: string }) {
-  return meta.mode === "live" ? (
-    <span className="text-xs font-medium text-emerald-700">Live · Claude Haiku</span>
-  ) : (
-    <span className="text-xs font-medium text-amber-700">{sampleText}</span>
-  );
+export function AiTag({ source, sampleText }: { source: "live" | "rule" | "sample"; sampleText: string }) {
+  if (source === "live") return <span className="text-xs font-medium text-emerald-700">Live · Claude Haiku</span>;
+  if (source === "rule") return <span className="text-xs font-medium text-slate-600">Plain-code check · no AI</span>;
+  return <span className="text-xs font-medium text-amber-700">{sampleText}</span>;
 }
 
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {

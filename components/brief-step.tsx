@@ -9,10 +9,10 @@ import {
   STAGE_LABELS,
   TOPICS,
   TOPIC_LABELS,
-  wordCount,
   type InvestorType,
   type Stage,
 } from "@/lib/investors";
+import { SUMMARY_MESSAGES, guardSummary, letterWordCount } from "@/lib/guard";
 import { Card, ErrorBox, Spinner, btn } from "./ui";
 
 export type BriefState = {
@@ -37,9 +37,11 @@ export function BriefStep(props: {
   error: string | null;
 }) {
   const { brief, onChange, loading } = props;
-  const words = wordCount(brief.summary);
+  const words = letterWordCount(brief.summary);
   const tooShort = words < MIN_SUMMARY_WORDS;
-  const canSubmit = !tooShort && brief.investorType !== null && !loading;
+  // The same plain-code guard the server runs: a summary it would reject can't be submitted.
+  const flag = tooShort ? null : guardSummary(brief.summary);
+  const canSubmit = !tooShort && !flag && brief.investorType !== null && !loading;
   const lens = brief.investorType ? LENSES[brief.investorType] : null;
 
   return (
@@ -147,6 +149,11 @@ export function BriefStep(props: {
             </span>
           </span>
         </label>
+        {flag && (
+          <p className="mt-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 ring-1 ring-amber-200">
+            {SUMMARY_MESSAGES[flag]}
+          </p>
+        )}
       </Card>
 
       <Card>
@@ -235,7 +242,9 @@ export function BriefStep(props: {
               ? "Add a summary (or load the example) and pick an investor type."
               : tooShort
                 ? `Add a few more words to the summary (at least ${MIN_SUMMARY_WORDS}).`
-                : "Pick an investor type."}
+                : flag
+                  ? SUMMARY_MESSAGES[flag]
+                  : "Pick an investor type."}
           </p>
         )}
       </div>

@@ -73,8 +73,7 @@ export function Sparring() {
   }, []);
 
   const isExampleBrief = brief.summary.trim() === SAMPLE_STARTUP.summary;
-  const examples = isExampleBrief || questions?.mode === "sample" ? SAMPLE_ANSWERS : null;
-  const answersAreExamples = TOPICS.every((t) => answers[t].trim() === SAMPLE_ANSWERS[t]);
+  const examples = isExampleBrief ? SAMPLE_ANSWERS : null;
 
   function goTo(next: Step) {
     setStep(next);
@@ -140,8 +139,7 @@ export function Sparring() {
       questions: questions.data,
       questionsMeta: questions,
       answers,
-      feedback: feedback.data,
-      feedbackMeta: feedback,
+      feedback,
       date: sheetDate,
     });
   }, [questions, feedback, brief, answers, sheetDate]);
@@ -249,11 +247,19 @@ export function Sparring() {
           answers={answers}
           examples={examples}
           isExampleBrief={isExampleBrief}
+          briefContext={`${brief.company}\n${brief.summary}`}
           onAnswer={(topic, value) => setAnswers((a) => ({ ...a, [topic]: value }))}
           onFillExamples={() => setAnswers({ ...SAMPLE_ANSWERS })}
+          onUseExampleStartup={() => {
+            // The sample questions were written for Crumbcast, so switch the brief to match them.
+            setBrief((b) => ({ ...b, ...SAMPLE_STARTUP }));
+            setAnswers(EMPTY_ANSWERS);
+            setError(null);
+          }}
+          onRetryQuestions={getQuestions}
           onBack={() => goTo("brief")}
           onSubmit={scoreAnswers}
-          loading={loading === "feedback"}
+          loading={loading}
           error={error}
         />
       )}
@@ -264,8 +270,10 @@ export function Sparring() {
           questions={questions}
           answers={answers}
           feedback={feedback}
-          answersAreExamples={answersAreExamples}
           prepSheet={prepSheet}
+          retrying={loading === "feedback"}
+          error={error}
+          onRetry={scoreAnswers}
           onEditAnswers={() => {
             setFeedback(null);
             goTo("questions");

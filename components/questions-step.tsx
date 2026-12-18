@@ -2,6 +2,8 @@
 
 import { LENSES, MAX, TOPIC_LABELS, wordCount, type InvestorType, type Topic } from "@/lib/investors";
 import { TARGET_WORDS } from "@/lib/checks";
+import { isTransient } from "@/lib/feedback-view";
+import { ANSWER_HINTS, guardAnswer } from "@/lib/guard";
 import type { QuestionsResponse } from "@/lib/schema";
 import { AiLabel, AiTag, Card, ErrorBox, Spinner, btn } from "./ui";
 
@@ -11,18 +13,104 @@ export function QuestionsStep(props: {
   answers: Record<Topic, string>;
   examples: Record<Topic, string> | null;
   isExampleBrief: boolean;
+  /** Company name and summary: words shared with them count as on-topic in the hints. */
+  briefContext: string;
   onAnswer: (topic: Topic, value: string) => void;
   onFillExamples: () => void;
+  onUseExampleStartup: () => void;
+  onRetryQuestions: () => void;
   onBack: () => void;
   onSubmit: () => void;
-  loading: boolean;
+  loading: null | "questions" | "feedback";
   error: string | null;
 }) {
-  const { questions, answers, examples, loading } = props;
+  const { questions, answers, examples } = props;
+  const loading = props.loading === "feedback";
   const lens = LENSES[props.investorType];
+
+  // Sample questions were written for Crumbcast. Never present them as questions about the
+  // founder's own summary: offer the example startup instead, or another try at live.
+  if (questions.mode === "sample" && !props.isExampleBrief) {
+    const retrying = props.loading === "questions";
+    return (
+      <div className="space-y-5">
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">{lens.label}</p>
+          <h2 className="mt-1 text-lg font-semibold text-slate-900">Live questions aren&apos;t available right now</h2>
+          <div className="mt-3">
+            <AiLabel meta={questions} />
+          </div>
+          <p className="mt-3 max-w-2xl text-sm text-slate-600">
+            So there are no questions written for your summary. You can try again, or practise the whole flow with
+            Crumbcast, a fictional example startup, and its pre-written questions for {lens.persona}.
+          </p>
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {isTransient(questions.reason) && (
+              <button
+                type="button"
+                onClick={props.onRetryQuestions}
+                className={btn.primary}
+                disabled={retrying}
+              >
+                {retrying ? (
+                  <>
+                    <Spinner />
+                    <span className="animate-pulse-soft">Trying again…</span>
+                  </>
+                ) : (
+                  "Try live questions again"
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={props.onUseExampleStartup}
+              className={isTransient(questions.reason) ? btn.secondary : btn.primary}
+              disabled={retrying}
+            >
+              Practise with the example startup
+            </button>
+            <button type="button" onClick={props.onBack} className={btn.secondary} disabled={retrying}>
+              ← Back to brief
+            </button>
+          </div>
+          {props.error && (
+            <div className="mt-4">
+              <ErrorBox message={props.error} />
+            </div>
+          )}
+
+          <details className="group mt-5 rounded-xl border border-slate-200">
+            <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-slate-900">
+              Example questions for the sample startup
+              <span className="text-xs font-medium text-slate-500 group-open:hidden">Show</span>
+              <span className="hidden text-xs font-medium text-slate-500 group-open:inline">Hide</span>
+            </summary>
+            <div className="border-t border-slate-200 px-4 py-3">
+              <p className="text-xs text-slate-600">
+                Pre-written for Crumbcast, a fictional food-waste startup. They are not about your summary.
+              </p>
+              <ol className="mt-3 space-y-3">
+                {questions.data.questions.map((q) => (
+                  <li key={q.topic} className="text-sm">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      {TOPIC_LABELS[q.topic]}
+                    </span>
+                    <p className="text-slate-800">{q.question}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </details>
+        </Card>
+      </div>
+    );
+  }
+
   const answered = questions.data.questions.filter((q) => answers[q.topic].trim()).length;
   const total = questions.data.questions.length;
   const canSubmit = answered === total && !loading;
+  const source = questions.mode === "live" ? "live" : "sample";
 
   return (
     <div className="space-y-5">
@@ -32,7 +120,8 @@ export function QuestionsStep(props: {
             <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">{lens.label}</p>
             <h2 className="mt-1 text-lg font-semibold text-slate-900">Five questions {lens.persona} would ask</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Answer each in a few lines. Investors skim, so aim for {TARGET_WORDS} words or fewer.
+              Answer each in 2–4 sentences, with a specific number. Investors skim, so aim for {TARGET_WORDS} words or
+              fewer.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -48,10 +137,10 @@ export function QuestionsStep(props: {
         </div>
         <div className="mt-4 flex flex-col items-start gap-2">
           <AiLabel meta={questions} />
-          {questions.mode === "sample" && !props.isExampleBrief && (
+          {questions.mode === "sample" && (
             <p className="text-xs text-slate-600">
-              These are pre-written questions for Crumbcast, a fictional startup, so they won&apos;t match your summary.
-              They still show how {lens.persona}&apos;s questions differ from other investor types.
+              Pre-written questions for Crumbcast, the fictional example startup. They show how {lens.persona}&apos;s
+              questions differ from other investor types.
             </p>
           )}
         </div>
@@ -61,6 +150,7 @@ export function QuestionsStep(props: {
         {questions.data.questions.map((q, i) => {
           const value = answers[q.topic];
           const words = wordCount(value);
+          const flag = value.trim() ? guardAnswer(value, `${q.question}\n${props.briefContext}`) : null;
           const id = `answer-${q.topic}`;
           return (
             <li key={q.topic}>
@@ -73,7 +163,7 @@ export function QuestionsStep(props: {
                     {TOPIC_LABELS[q.topic]}
                   </span>
                   <span className="ml-auto">
-                    <AiTag meta={questions} sampleText="Sample question" />
+                    <AiTag source={source} sampleText="Sample question" />
                   </span>
                 </div>
                 <label htmlFor={id} className="mt-3 block text-base font-medium leading-snug text-slate-900">
@@ -89,6 +179,7 @@ export function QuestionsStep(props: {
                   maxLength={MAX.answer}
                   onChange={(e) => props.onAnswer(q.topic, e.target.value)}
                   placeholder="Your answer, in your own words…"
+                  aria-describedby={flag ? `${id}-hint` : undefined}
                   disabled={loading}
                 />
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
@@ -106,6 +197,11 @@ export function QuestionsStep(props: {
                     </button>
                   )}
                 </div>
+                {flag && (
+                  <p id={`${id}-hint`} className="mt-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 ring-1 ring-amber-200">
+                    {ANSWER_HINTS[flag]}
+                  </p>
+                )}
               </Card>
             </li>
           );
@@ -134,7 +230,7 @@ export function QuestionsStep(props: {
           </button>
         </div>
         {!loading && answered < total && (
-          <p className="mt-2 text-xs text-slate-500">Answer all five to get scored. A sentence or two each is fine.</p>
+          <p className="mt-2 text-xs text-slate-500">Answer all five to get scored. Two to four sentences each is fine.</p>
         )}
       </div>
       {props.error && <ErrorBox message={props.error} onRetry={canSubmit ? props.onSubmit : undefined} />}
